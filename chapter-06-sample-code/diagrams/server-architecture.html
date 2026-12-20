@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Web Architecture — Server Types, 3-Tier & HTTP</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0d1117; color: #e6edf3; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; padding: 24px; }
+    h1 { color: #58a6ff; font-size: 1.4rem; margin-bottom: 20px; }
+    h2 { color: #c9d1d9; font-size: 1rem; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid #21262d; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 2px; margin-bottom: 24px; border-bottom: 1px solid #30363d; }
+    .tab { padding: 10px 20px; cursor: pointer; color: #8b949e; border: none; background: none; font-size: 0.9rem; border-bottom: 3px solid transparent; transition: all 0.15s; }
+    .tab.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+    .tab:hover:not(.active) { color: #c9d1d9; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* Cards */
+    .cards { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 18px; flex: 1; min-width: 230px; }
+    .card h3 { font-size: 1rem; margin-bottom: 10px; }
+    .card.file h3 { color: #d29922; }
+    .card.web h3 { color: #3fb950; }
+    .card.rest h3 { color: #58a6ff; }
+    .card .proto { display: inline-block; background: #21262d; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; color: #8b949e; margin-bottom: 10px; font-family: monospace; }
+    .card p { color: #8b949e; font-size: 0.88rem; line-height: 1.55; margin-bottom: 6px; }
+    .card .example { background: #0d1117; border-radius: 4px; padding: 8px 10px; font-family: monospace; font-size: 0.82rem; color: #79c0ff; margin-top: 10px; white-space: pre; }
+
+    /* 3-tier */
+    .flow { display: flex; align-items: stretch; gap: 0; background: #161b22; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
+    .flow-node { flex: 1; padding: 20px; text-align: center; border-right: 1px solid #30363d; }
+    .flow-node:last-child { border-right: none; }
+    .flow-node h4 { font-size: 0.95rem; margin-bottom: 6px; }
+    .flow-node.fe h4 { color: #58a6ff; }
+    .flow-node.be h4 { color: #3fb950; }
+    .flow-node.db h4 { color: #d29922; }
+    .flow-node p { color: #8b949e; font-size: 0.82rem; }
+    .flow-arrow { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 6px; color: #8b949e; }
+    .flow-arrow span { font-size: 1.3rem; }
+    .flow-arrow small { font-size: 0.72rem; color: #58a6ff; text-align: center; }
+
+    .compare { display: flex; gap: 14px; margin-bottom: 20px; }
+    .compare-side { flex: 1; background: #161b22; border-radius: 8px; padding: 18px; }
+    .compare-side.bad { border: 1px solid #f85149; }
+    .compare-side.good { border: 1px solid #3fb950; }
+    .compare-side h3 { font-size: 0.95rem; margin-bottom: 14px; }
+    .compare-side.bad h3 { color: #f85149; }
+    .compare-side.good h3 { color: #3fb950; }
+    .reasons { list-style: none; }
+    .reasons li { padding: 7px 0; border-bottom: 1px solid #21262d; color: #8b949e; font-size: 0.88rem; line-height: 1.4; }
+    .reasons li:last-child { border-bottom: none; }
+    .reasons li strong.bad { color: #f85149; }
+    .reasons li strong.good { color: #3fb950; }
+
+    /* XML/JSON comparison */
+    .split { display: flex; gap: 14px; }
+    .split-panel { flex: 1; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; }
+    .split-panel h4 { font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; color: #8b949e; margin-bottom: 10px; }
+    pre { background: #0d1117; padding: 12px; border-radius: 6px; font-size: 0.82rem; overflow-x: auto; white-space: pre; line-height: 1.5; }
+    .kw { color: #ff7b72; }
+    .str { color: #a5d6ff; }
+    .tag { color: #7ee787; }
+    .cmt { color: #8b949e; font-style: italic; }
+
+    /* HTTP table */
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    th { background: #161b22; color: #8b949e; padding: 10px 14px; text-align: left; border-bottom: 1px solid #30363d; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    td { padding: 11px 14px; border-bottom: 1px solid #21262d; font-size: 0.88rem; }
+    tr:last-child td { border-bottom: none; }
+    code { background: #21262d; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.82rem; }
+    .get { color: #3fb950; font-weight: bold; font-family: monospace; }
+    .post { color: #58a6ff; font-weight: bold; font-family: monospace; }
+    .put { color: #d29922; font-weight: bold; font-family: monospace; }
+    .patch { color: #bc8cff; font-weight: bold; font-family: monospace; }
+    .del { color: #f85149; font-weight: bold; font-family: monospace; }
+
+    .info { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 18px; margin-bottom: 20px; }
+    .info p { color: #8b949e; font-size: 0.88rem; line-height: 1.6; margin-bottom: 6px; }
+    .info p:last-child { margin-bottom: 0; }
+    strong { color: #c9d1d9; }
+
+    section { margin-bottom: 28px; }
+  </style>
+</head>
+<body>
+  <h1>Web Architecture — Server Types, 3-Tier &amp; HTTP</h1>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab(event,'server-types')">Server Types</button>
+    <button class="tab" onclick="switchTab(event,'architecture')">3-Tier Architecture</button>
+    <button class="tab" onclick="switchTab(event,'http-methods')">HTTP &amp; REST</button>
+  </div>
+
+  <!-- ===== TAB 1: Server Types ===== -->
+  <div id="tab-server-types" class="panel active">
+    <section>
+      <h2>Three kinds of servers</h2>
+      <div class="cards">
+        <div class="card file">
+          <span class="proto">FTP / SFTP</span>
+          <h3>File Server</h3>
+          <p>Stores files and delivers them exactly as-is. No business logic, no transformation, no HTTP.</p>
+          <p><strong>Protocol:</strong> FTP / SFTP</p>
+          <p><strong>Response:</strong> The raw file (PDF, ZIP, image)</p>
+          <p><strong>Examples:</strong> AWS S3, Windows file share, FTP server</p>
+          <div class="example">Request:  "give me annual-report.pdf"
+Response: [binary PDF data, unchanged]</div>
+        </div>
+        <div class="card web">
+          <span class="proto">HTTP / HTTPS</span>
+          <h3>Web Server (traditional)</h3>
+          <p>Responds to HTTP requests. Builds complete HTML pages with data embedded and sends them. The browser just displays it.</p>
+          <p><strong>Protocol:</strong> HTTP / HTTPS</p>
+          <p><strong>Response:</strong> Complete HTML page (layout + data combined)</p>
+          <p><strong>Examples:</strong> Apache, Nginx, Django templates, PHP</p>
+          <div class="example">Request:  GET /products
+Response: &lt;html&gt;&lt;body&gt;
+  &lt;h1&gt;Laptop&lt;/h1&gt;
+  &lt;p&gt;$999&lt;/p&gt;
+&lt;/body&gt;&lt;/html&gt;</div>
+        </div>
+        <div class="card rest">
+          <span class="proto">HTTP / HTTPS + JSON</span>
+          <h3>REST API (FastAPI)</h3>
+          <p>Returns only JSON data — never HTML. The frontend (React) handles all display. One backend can serve web, mobile, and desktop simultaneously.</p>
+          <p><strong>Protocol:</strong> HTTP / HTTPS</p>
+          <p><strong>Response:</strong> JSON data only</p>
+          <p><strong>Examples:</strong> FastAPI, Express.js, Django REST Framework</p>
+          <div class="example">Request:  GET /products
+Response: {"id":1,"name":"Laptop",
+           "price":999}</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>XML vs JSON — Why the industry moved</h2>
+      <div class="split">
+        <div class="split-panel">
+          <h4>XML — the old way</h4>
+          <pre><span class="tag">&lt;products&gt;</span>
+  <span class="tag">&lt;product&gt;</span>
+    <span class="tag">&lt;id&gt;</span>1<span class="tag">&lt;/id&gt;</span>
+    <span class="tag">&lt;name&gt;</span>Laptop<span class="tag">&lt;/name&gt;</span>
+    <span class="tag">&lt;price&gt;</span>999.99<span class="tag">&lt;/price&gt;</span>
+  <span class="tag">&lt;/product&gt;</span>
+<span class="tag">&lt;/products&gt;</span>
+<span class="cmt">// Every value needs opening + closing tag
+// No native array type
+// Hard to parse in JavaScript
+// 30-50% larger than equivalent JSON</span></pre>
+        </div>
+        <div class="split-panel">
+          <h4>JSON — current standard</h4>
+          <pre>{
+  <span class="str">"products"</span>: [
+    {
+      <span class="str">"id"</span>: 1,
+      <span class="str">"name"</span>: <span class="str">"Laptop"</span>,
+      <span class="str">"price"</span>: 999.99
+    }
+  ]
+}
+<span class="cmt">// Native array syntax []
+// JSON.parse() built into JavaScript
+// Maps directly to Python dicts/lists
+// Smaller, faster to transmit</span></pre>
+        </div>
+      </div>
+      <div class="info" style="margin-top:14px;">
+        <p><strong>SAP context:</strong> OData v2 returns XML by default; OData v4 returns JSON by default. This is one reason SAP systems migrate from v2 to v4.</p>
+        <p><strong>When XML is still used:</strong> SOAP web services (legacy enterprise), RSS feeds, SAP OData v2, SVG graphics, HTML itself.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== TAB 2: 3-Tier Architecture ===== -->
+  <div id="tab-architecture" class="panel">
+    <section>
+      <h2>Why the backend exists in the middle</h2>
+      <div class="compare">
+        <div class="compare-side bad">
+          <h3>✗ Frontend → Database Directly (BAD)</h3>
+          <div style="display:flex;align-items:center;gap:10px;padding:14px 0;">
+            <div style="background:#21262d;border:1px solid #f85149;border-radius:6px;padding:12px 16px;text-align:center;min-width:90px;"><strong style="color:#58a6ff;">Frontend</strong><br/><small style="color:#8b949e;">React</small></div>
+            <div style="color:#f85149;font-size:1.8rem;">✗</div>
+            <div style="background:#21262d;border:1px solid #f85149;border-radius:6px;padding:12px 16px;text-align:center;min-width:90px;"><strong style="color:#d29922;">Database</strong><br/><small style="color:#8b949e;">PostgreSQL</small></div>
+          </div>
+          <ul class="reasons">
+            <li><strong class="bad">1. Not Secure</strong> — DB credentials must be in browser code, exposed to anyone who opens DevTools</li>
+            <li><strong class="bad">2. Not Processed</strong> — raw table rows returned, no filtering, calculations, or business logic applied</li>
+            <li><strong class="bad">3. No SQL in frontend</strong> — React developers don't know (and shouldn't write) SQL</li>
+            <li><strong class="bad">4. Not Formatted</strong> — raw DB output is not clean JSON; needs field selection and transformation</li>
+          </ul>
+        </div>
+        <div class="compare-side good">
+          <h3>✓ 3-Tier Architecture (GOOD)</h3>
+          <div class="flow" style="margin:14px 0 10px;">
+            <div class="flow-node fe">
+              <h4>Frontend</h4>
+              <p>React</p>
+            </div>
+            <div class="flow-arrow"><span>→</span><small>HTTP<br/>GET /products</small></div>
+            <div class="flow-node be">
+              <h4>Backend ★</h4>
+              <p>FastAPI</p>
+            </div>
+            <div class="flow-arrow"><span>→</span><small>SQL<br/>Query</small></div>
+            <div class="flow-node db">
+              <h4>Database</h4>
+              <p>SQLite</p>
+            </div>
+          </div>
+          <div class="flow" style="margin-bottom:14px;">
+            <div class="flow-node fe" style="visibility:hidden;"></div>
+            <div class="flow-arrow"><span>←</span><small style="color:#3fb950;">JSON<br/>{id,name}</small></div>
+            <div class="flow-node be" style="visibility:hidden;"></div>
+            <div class="flow-arrow"><span>←</span><small>Raw<br/>data</small></div>
+            <div class="flow-node db" style="visibility:hidden;"></div>
+          </div>
+          <ul class="reasons">
+            <li><strong class="good">Secure</strong> — DB credentials stay on the server, never in browser</li>
+            <li><strong class="good">Business Logic</strong> — backend filters, calculates, runs LLM agents on data</li>
+            <li><strong class="good">Separation</strong> — frontend team uses JSON; backend team handles SQL</li>
+            <li><strong class="good">Formatted</strong> — backend returns clean JSON with only the fields needed</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2 ways the backend sends data</h2>
+      <div class="split">
+        <div class="split-panel">
+          <h4>Way 1 — Server-Side Rendering</h4>
+          <p style="color:#8b949e;font-size:0.88rem;margin-bottom:10px;line-height:1.5;">Backend builds and sends the complete HTML page. Browser just displays it. Used by Django templates, PHP.</p>
+          <pre><span class="cmt">// Backend sends:</span>
+<span class="tag">&lt;html&gt;&lt;body&gt;</span>
+  <span class="tag">&lt;h1&gt;</span>Laptop<span class="tag">&lt;/h1&gt;</span>
+  <span class="tag">&lt;p&gt;</span>$999<span class="tag">&lt;/p&gt;</span>
+<span class="tag">&lt;/body&gt;&lt;/html&gt;</span>
+<span class="cmt">// Every refresh = full page reload</span></pre>
+        </div>
+        <div class="split-panel">
+          <h4>Way 2 — REST API (This project ★)</h4>
+          <p style="color:#8b949e;font-size:0.88rem;margin-bottom:10px;line-height:1.5;">Backend sends only JSON. React loads the layout once, fills in data from the API. Instagram offline = layout cached, photos missing (data not fetched).</p>
+          <pre><span class="cmt">// Backend sends only:</span>
+{
+  <span class="str">"name"</span>: <span class="str">"Laptop"</span>,
+  <span class="str">"price"</span>: 999
+}
+<span class="cmt">// React fills: &lt;h1&gt;Laptop&lt;/h1&gt;</span></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== TAB 3: HTTP & REST ===== -->
+  <div id="tab-http-methods" class="panel">
+    <section>
+      <h2>HTTP Methods → CRUD Operations</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>HTTP Method</th>
+            <th>CRUD</th>
+            <th>What it does</th>
+            <th>Example URL</th>
+            <th>FastAPI decorator</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="get">GET</span></td>
+            <td>Read</td>
+            <td>Fetch all resources</td>
+            <td><code>GET /products</code></td>
+            <td><code>@app.get("/products")</code></td>
+          </tr>
+          <tr>
+            <td><span class="get">GET</span></td>
+            <td>Read one</td>
+            <td>Fetch a specific resource by ID</td>
+            <td><code>GET /products/1</code></td>
+            <td><code>@app.get("/products/{id}")</code></td>
+          </tr>
+          <tr>
+            <td><span class="post">POST</span></td>
+            <td>Create</td>
+            <td>Send new data to create a resource</td>
+            <td><code>POST /products</code></td>
+            <td><code>@app.post("/products")</code></td>
+          </tr>
+          <tr>
+            <td><span class="put">PUT</span></td>
+            <td>Update</td>
+            <td>Replace a resource completely</td>
+            <td><code>PUT /products/1</code></td>
+            <td><code>@app.put("/products/{id}")</code></td>
+          </tr>
+          <tr>
+            <td><span class="patch">PATCH</span></td>
+            <td>Partial Update</td>
+            <td>Update specific fields only</td>
+            <td><code>PATCH /products/1</code></td>
+            <td><code>@app.patch("/products/{id}")</code></td>
+          </tr>
+          <tr>
+            <td><span class="del">DELETE</span></td>
+            <td>Delete</td>
+            <td>Remove a resource</td>
+            <td><code>DELETE /products/1</code></td>
+            <td><code>@app.delete("/products/{id}")</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="info">
+        <p><strong>Same URL, different methods = different actions:</strong> <code>GET /products/1</code> → fetch it. <code>PUT /products/1</code> + body → update it. <code>DELETE /products/1</code> → remove it.</p>
+        <p>The <strong>URL identifies the resource</strong>. The <strong>HTTP method identifies the action</strong>. This is what makes REST elegant.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>How does a browser choose GET vs POST?</h2>
+      <table>
+        <thead>
+          <tr><th>Trigger</th><th>Method sent</th><th>Why</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Type URL in address bar + Enter</td><td><span class="get">GET</span></td><td>Browsers always use GET for navigation</td></tr>
+          <tr><td>Click a hyperlink <code>&lt;a href="..."&gt;</code></td><td><span class="get">GET</span></td><td>Links are always GET</td></tr>
+          <tr><td>Submit form with <code>method="post"</code></td><td><span class="post">POST</span></td><td>Form explicitly specifies the method</td></tr>
+          <tr><td>JavaScript <code>fetch('/api')</code></td><td><span class="get">GET</span></td><td>Default when no method specified</td></tr>
+          <tr><td>JavaScript <code>fetch('/api', {method:'POST'})</code></td><td><span class="post">POST</span></td><td>Explicitly set in JS code</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>REST — Representational State Transfer</h2>
+      <div class="cards">
+        <div class="card">
+          <h3 style="color:#58a6ff;">Representational</h3>
+          <p>Data is returned in a <strong>representation</strong> format — JSON today. Not raw DB rows, not binary blobs. Human-readable and structured.</p>
+          <div class="example">{"id":1, "name":"Laptop", "price":999}</div>
+        </div>
+        <div class="card">
+          <h3 style="color:#3fb950;">State</h3>
+          <p>The response captures the <strong>current state</strong> of the resource at the moment of the request. Product 1 currently has name "Laptop", price 999, quantity 5.</p>
+          <div class="example">GET /products/1
+→ current state of product 1</div>
+        </div>
+        <div class="card">
+          <h3 style="color:#d29922;">Transfer</h3>
+          <p>That state is <strong>transferred</strong> over HTTP — from server to client (GET) or client to server (POST/PUT).</p>
+          <div class="example">POST /products + JSON body
+→ transfer new state to server</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function switchTab(e, name) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      e.target.classList.add('active');
+    }
+  </script>
+</body>
+</html>
