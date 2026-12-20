@@ -117,7 +117,7 @@ If the JSON body omits `description`, it defaults to `None` — no error. If it 
 
 ---
 
-## Pydantic in our SAP agent (fi_check_agent_ext)
+## Pydantic in our SAP agent (my_finance_agent)
 
 Our agent uses Pydantic for all API schemas:
 
