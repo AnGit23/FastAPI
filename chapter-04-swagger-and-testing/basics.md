@@ -103,12 +103,6 @@ def create_product(product: Product):
 
 ---
 
-<img width="2338" height="1158" alt="image" src="https://github.com/user-attachments/assets/34ed57e6-e0fb-4b93-85a6-04064537f493" />
-
-
-<img width="1139" height="1197" alt="image" src="https://github.com/user-attachments/assets/d1ffbf9e-df49-4053-a82f-e6b4b007cc06" />
-
-
 ## OpenAPI schema — what it is
 
 `localhost:8000/openapi.json` returns the machine-readable description of your entire API:
@@ -175,7 +169,7 @@ Run with: `pytest test_main.py` (install: `pip install pytest httpx`).
 
 ## SAP agent context
 
-Our `fi_check_agent_ext` Swagger docs at `/docs` show the `FICheckRequest` schema automatically — Joule developers can see what fields to send without reading source code. In BTP production, we disable the docs endpoint for security:
+Our `my_finance_agent` Swagger docs at `/docs` show the `FICheckRequest` schema automatically — Joule developers can see what fields to send without reading source code. In BTP production, we disable the docs endpoint for security:
 
 ```python
 app = FastAPI(docs_url=None, redoc_url=None)   # disable in production
