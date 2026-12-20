@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HTTP Request-Response Flow</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  h1 { text-align: center; color: #38bdf8; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { text-align: center; color: #94a3b8; font-size: 0.85rem; margin-bottom: 24px; }
+
+  .diagram { max-width: 900px; margin: 0 auto; }
+
+  .row { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .box {
+    padding: 12px 18px; border-radius: 8px; font-size: 0.85rem; text-align: center;
+    min-width: 110px; cursor: pointer; transition: all 0.2s; border: 2px solid transparent;
+  }
+  .box:hover { transform: scale(1.05); }
+
+  .client { background: #1e3a5f; border-color: #3b82f6; color: #93c5fd; }
+  .network { background: #1e1e3f; border-color: #6366f1; color: #a5b4fc; }
+  .server { background: #0f2d1f; border-color: #22c55e; color: #86efac; }
+  .layer { background: #2d1f0f; border-color: #f59e0b; color: #fcd34d; }
+  .data { background: #2d0f1f; border-color: #ec4899; color: #f9a8d4; }
+
+  .arrow { font-size: 1.5rem; color: #475569; }
+  .arrow-label { font-size: 0.7rem; color: #64748b; text-align: center; white-space: nowrap; }
+  .arrow-wrap { display: flex; flex-direction: column; align-items: center; }
+
+  .panel {
+    background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+    padding: 16px 20px; margin: 20px auto; max-width: 900px;
+    font-size: 0.82rem; line-height: 1.6;
+  }
+  .panel h3 { color: #38bdf8; margin: 0 0 8px; font-size: 0.95rem; }
+  .panel pre {
+    background: #0f172a; padding: 10px 14px; border-radius: 6px;
+    overflow-x: auto; font-size: 0.78rem; color: #94a3b8;
+    border-left: 3px solid #334155;
+  }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-width: 900px; margin: 16px auto; }
+  .step { background: #1e293b; border-radius: 8px; padding: 12px 14px; border-left: 3px solid #334155; }
+  .step .num { font-size: 0.7rem; color: #64748b; font-weight: bold; }
+  .step .title { color: #e2e8f0; font-size: 0.85rem; font-weight: bold; margin: 2px 0; }
+  .step .desc { color: #94a3b8; font-size: 0.78rem; }
+
+  .tabs { display: flex; gap: 8px; max-width: 900px; margin: 20px auto 0; }
+  .tab {
+    padding: 8px 16px; border-radius: 6px 6px 0 0; cursor: pointer;
+    background: #1e293b; color: #94a3b8; font-size: 0.82rem; border: 1px solid #334155;
+    transition: all 0.2s;
+  }
+  .tab.active { background: #0f172a; color: #38bdf8; border-bottom-color: #0f172a; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 0.7rem; font-weight: bold; margin: 2px;
+  }
+  .get { background: #0f2d1f; color: #22c55e; }
+  .post { background: #1e1e3f; color: #818cf8; }
+  .put { background: #2d1f0f; color: #f59e0b; }
+  .del { background: #2d0f1f; color: #f87171; }
+  .s2xx { background: #0f2d1f; color: #22c55e; }
+  .s4xx { background: #2d1f0f; color: #f59e0b; }
+  .s5xx { background: #2d0f1f; color: #f87171; }
+</style>
+</head>
+<body>
+
+<h1>HTTP Request-Response Flow</h1>
+<p class="subtitle">Chapter 00 — HTTP Fundamentals · Click any box for details</p>
+
+<div class="diagram">
+
+  <div class="row">
+    <div class="box client" onclick="show('client')">
+      🌐 Client<br><small>Browser / Postman<br>Joule / React</small>
+    </div>
+    <div class="arrow-wrap">
+      <div class="arrow">→</div>
+      <div class="arrow-label">HTTP Request<br>GET /products</div>
+    </div>
+    <div class="box network" onclick="show('network')">
+      🌍 Internet<br><small>DNS + TCP/IP<br>TLS if HTTPS</small>
+    </div>
+    <div class="arrow-wrap">
+      <div class="arrow">→</div>
+      <div class="arrow-label">TCP packets<br>to port 8000</div>
+    </div>
+    <div class="box server" onclick="show('uvicorn')">
+      ⚡ Uvicorn<br><small>ASGI server<br>port 8000</small>
+    </div>
+  </div>
+
+  <div class="row" style="justify-content: flex-end; padding-right: 20px;">
+    <div style="font-size: 1.5rem; color: #475569;">↓</div>
+  </div>
+
+  <div class="row">
+    <div class="box client" onclick="show('response')">
+      📦 JSON Response<br><small>{"id":1,"name":"Laptop"}</small>
+    </div>
+    <div class="arrow-wrap">
+      <div class="arrow">←</div>
+      <div class="arrow-label">200 OK<br>Content-Type: application/json</div>
+    </div>
+    <div class="box data" onclick="show('pydantic')">
+      🔷 Pydantic<br><small>Validates in<br>Serializes out</small>
+    </div>
+    <div class="arrow-wrap">
+      <div class="arrow">←</div>
+      <div class="arrow-label">Route matched<br>handler called</div>
+    </div>
+    <div class="box layer" onclick="show('fastapi')">
+      🚀 FastAPI<br><small>Routing<br>Middleware</small>
+    </div>
+  </div>
+
+</div>
+
+<!-- Detail panel -->
+<div class="panel" id="detail">
+  <h3>Click any box above to see details</h3>
+  <p style="color:#94a3b8;">The diagram shows a complete HTTP round-trip from client to FastAPI and back.</p>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('request')">Request Anatomy</div>
+  <div class="tab" onclick="switchTab('response-tab')">Response Anatomy</div>
+  <div class="tab" onclick="switchTab('methods')">HTTP Methods</div>
+  <div class="tab" onclick="switchTab('status')">Status Codes</div>
+</div>
+
+<div class="panel" style="margin-top:0; border-radius: 0 10px 10px 10px;">
+
+  <div class="tab-content active" id="tab-request">
+    <h3>HTTP Request Structure</h3>
+    <pre>GET /products?category=electronics HTTP/1.1
+Host: localhost:8000
+Accept: application/json
+Authorization: Bearer eyJ...
+
+(no body for GET — body present for POST/PUT)</pre>
+    <p>Every HTTP request has: <strong>method + path + HTTP version</strong> (line 1) → <strong>headers</strong> (key:value pairs) → blank line → optional <strong>body</strong>.</p>
+  </div>
+
+  <div class="tab-content" id="tab-response-tab">
+    <h3>HTTP Response Structure</h3>
+    <pre>HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 42
+
+{"id": 1, "name": "Laptop", "price": 999.0}</pre>
+    <p>Every HTTP response has: <strong>status line</strong> (version + code + text) → <strong>headers</strong> → blank line → <strong>body</strong> (JSON for FastAPI).</p>
+  </div>
+
+  <div class="tab-content" id="tab-methods">
+    <h3>HTTP Methods → CRUD</h3>
+    <p>
+      <span class="badge get">GET</span> Read — fetch data, no side effects<br>
+      <span class="badge post">POST</span> Create — sends body, creates resource<br>
+      <span class="badge put">PUT</span> Update — replaces entire resource<br>
+      <span class="badge del">DELETE</span> Delete — removes resource
+    </p>
+    <pre>GET    /products        → list all products
+GET    /products/42     → get product id=42
+POST   /products        → create new product (body required)
+PUT    /products/42     → update product id=42 (body required)
+DELETE /products/42     → delete product id=42</pre>
+  </div>
+
+  <div class="tab-content" id="tab-status">
+    <h3>HTTP Status Codes</h3>
+    <p>
+      <span class="badge s2xx">200 OK</span> GET/PUT succeeded<br>
+      <span class="badge s2xx">201 Created</span> POST succeeded, new resource exists<br>
+      <span class="badge s4xx">400 Bad Request</span> Invalid format<br>
+      <span class="badge s4xx">401 Unauthorized</span> Missing/invalid token<br>
+      <span class="badge s4xx">404 Not Found</span> Resource doesn't exist<br>
+      <span class="badge s4xx">422 Unprocessable</span> Pydantic validation failed<br>
+      <span class="badge s5xx">500 Server Error</span> Unhandled exception in your code
+    </p>
+  </div>
+
+</div>
+
+<!-- Steps -->
+<div class="steps">
+  <div class="step" style="border-left-color:#3b82f6">
+    <div class="num">STEP 1</div>
+    <div class="title">Client sends request</div>
+    <div class="desc">Browser, Postman, or Joule. Sends method + URL + headers + optional body.</div>
+  </div>
+  <div class="step" style="border-left-color:#6366f1">
+    <div class="num">STEP 2</div>
+    <div class="title">DNS + TCP connect</div>
+    <div class="desc">DNS resolves hostname → IP. TCP 3-way handshake. TLS if HTTPS.</div>
+  </div>
+  <div class="step" style="border-left-color:#22c55e">
+    <div class="num">STEP 3</div>
+    <div class="title">Uvicorn receives</div>
+    <div class="desc">ASGI server accepts TCP bytes, parses HTTP text, creates Request object.</div>
+  </div>
+  <div class="step" style="border-left-color:#f59e0b">
+    <div class="num">STEP 4</div>
+    <div class="title">FastAPI routes</div>
+    <div class="desc">Matches path + method → picks route handler. Runs middleware first.</div>
+  </div>
+  <div class="step" style="border-left-color:#ec4899">
+    <div class="num">STEP 5</div>
+    <div class="title">Pydantic validates</div>
+    <div class="desc">Parses JSON body → Python object. Rejects with 422 if types wrong.</div>
+  </div>
+  <div class="step" style="border-left-color:#22c55e">
+    <div class="num">STEP 6</div>
+    <div class="title">Your function runs</div>
+    <div class="desc">Receives clean Python objects. Returns dict, Pydantic model, or string.</div>
+  </div>
+  <div class="step" style="border-left-color:#ec4899">
+    <div class="num">STEP 7</div>
+    <div class="title">Pydantic serializes</div>
+    <div class="desc">Python object → JSON bytes. FastAPI adds Content-Type header.</div>
+  </div>
+  <div class="step" style="border-left-color:#3b82f6">
+    <div class="num">STEP 8</div>
+    <div class="title">Response delivered</div>
+    <div class="desc">Status code + headers + JSON body sent back over TCP to client.</div>
+  </div>
+</div>
+
+<script>
+const details = {
+  client: { title: '🌐 Client', text: 'Any program that initiates HTTP requests: browser, Postman, curl, Joule (SAP), React app, or another backend service. The same machine can be both client and server. Our SAP agent is a <em>server</em> (for Joule) and a <em>client</em> (when calling S4 OData APIs).' },
+  network: { title: '🌍 Network Layer', text: '<strong>DNS</strong> resolves the hostname (e.g. <code>localhost</code> → <code>127.0.0.1</code>). <strong>TCP</strong> handles reliable byte delivery. <strong>TLS</strong> encrypts if HTTPS. For localhost development, there is no real network — the OS routes it internally.' },
+  uvicorn: { title: '⚡ Uvicorn (ASGI Server)', text: '<strong>Uvicorn</strong> is the ASGI server. It: accepts TCP connections, reads raw HTTP bytes, parses them into structured Request objects, and hands them to FastAPI via the ASGI protocol. Uvicorn is <em>separate</em> from Starlette/FastAPI — install it explicitly with <code>pip install uvicorn</code>.' },
+  fastapi: { title: '🚀 FastAPI / Starlette (Framework)', text: '<strong>Starlette</strong> handles routing, middleware, and HTTP objects. <strong>FastAPI</strong> wraps Starlette and adds Pydantic validation + OpenAPI docs. When you write <code>@app.get("/products")</code>, FastAPI registers that route in Starlette\'s router.' },
+  pydantic: { title: '🔷 Pydantic (Validation Layer)', text: '<strong>Pydantic</strong> validates incoming data against your model\'s types. <code>price: float</code> rejects <code>"abc"</code> with 422. It also serializes outgoing data: when you <code>return product</code>, Pydantic calls <code>.model_dump()</code> → dict → JSON bytes. No manual <code>json.dumps()</code> needed.' },
+  response: { title: '📦 JSON Response', text: 'FastAPI automatically sets <code>Content-Type: application/json</code>. The response body is the JSON-serialized return value of your route function. Status code defaults to 200; override with <code>status_code=201</code> for POST. Errors from <code>HTTPException</code> get <code>{"detail": "..."}</code> as the body.' }
+};
+
+function show(key) {
+  const d = details[key];
+  document.getElementById('detail').innerHTML = `<h3>${d.title}</h3><p style="color:#94a3b8">${d.text}</p>`;
+}
+
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const ids = ['request', 'response-tab', 'methods', 'status'];
+    t.classList.toggle('active', ids[i] === id);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => {
+    c.classList.toggle('active', c.id === 'tab-' + id);
+  });
+}
+</script>
+</body>
+</html>
