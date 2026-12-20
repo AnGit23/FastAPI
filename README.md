@@ -43,7 +43,7 @@ docs/
 │   ├── doubts.md                   ← D1–D7 (from interview questions video)
 │   └── interview-questions.md      ← Q02–Q15, Q18, Q20
 │
-├── chapter-07-to-11-database/      ← SQLAlchemy ORM, get_db, Depends, SQLite, .env
+├── chapter-06-sample-code/         ← SQLAlchemy ORM, get_db, Depends, SQLite, .env
 │   ├── basics.md
 │   ├── doubts.md                   ← HANA URL, model_dump, path vs query params, SQLite limits
 │   ├── interview-questions.md      ← Q03 (DB connections), Q11 (DI), Q19 (ORM)
