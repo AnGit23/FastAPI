@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SAP Agent Auth Flow</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  h1 { text-align: center; color: #38bdf8; font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { text-align: center; color: #94a3b8; font-size: 0.85rem; margin-bottom: 24px; }
+
+  .flow { max-width: 860px; margin: 0 auto; }
+
+  .actor {
+    display: flex; align-items: flex-start; margin: 8px 0; gap: 12px;
+  }
+  .actor-icon {
+    font-size: 1.8rem; min-width: 44px; text-align: center; padding-top: 4px;
+  }
+  .actor-body { flex: 1; }
+  .actor-name {
+    font-size: 0.9rem; font-weight: bold; margin-bottom: 2px;
+  }
+  .actor-desc { font-size: 0.78rem; color: #94a3b8; }
+
+  .arrow-row {
+    display: flex; align-items: center; gap: 8px;
+    margin: 4px 0 4px 56px;
+  }
+  .arrow-line {
+    flex: 1; border-top: 1px dashed #334155; position: relative;
+  }
+  .arrow-tip { color: #64748b; font-size: 0.9rem; }
+  .arrow-label {
+    font-size: 0.72rem; color: #64748b; white-space: nowrap;
+    background: #0f172a; padding: 0 6px;
+  }
+
+  .layer-badge {
+    display: inline-block; padding: 2px 10px; border-radius: 20px;
+    font-size: 0.7rem; font-weight: bold; margin-left: 8px;
+  }
+  .l1 { background: #1e3a5f; color: #93c5fd; }
+  .l2 { background: #0f2d1f; color: #86efac; }
+  .l3 { background: #2d1f0f; color: #fcd34d; }
+  .l4 { background: #2d0f1f; color: #f9a8d4; }
+
+  .box {
+    border-radius: 10px; padding: 14px 18px; margin: 8px 0;
+    border: 1px solid; font-size: 0.82rem;
+  }
+  .box-blue  { background: #1e3a5f; border-color: #3b82f6; }
+  .box-green { background: #0f2d1f; border-color: #22c55e; }
+  .box-amber { background: #2d1f0f; border-color: #f59e0b; }
+  .box-pink  { background: #2d0f1f; border-color: #ec4899; }
+  .box-gray  { background: #1e293b; border-color: #334155; }
+
+  .box h3 { margin: 0 0 6px; font-size: 0.88rem; }
+  .box ul { margin: 4px 0; padding-left: 18px; color: #94a3b8; line-height: 1.6; }
+  .box code { background: #0f172a; padding: 1px 5px; border-radius: 3px; font-size: 0.75rem; }
+
+  .split { display: flex; gap: 12px; max-width: 860px; margin: 8px auto; flex-wrap: wrap; }
+  .split > * { flex: 1; min-width: 240px; }
+
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px 18px; max-width: 860px; margin: 20px auto; font-size: 0.82rem; }
+  .panel h3 { color: #38bdf8; margin: 0 0 8px; font-size: 0.95rem; }
+  .panel pre { background: #0f172a; padding: 10px 14px; border-radius: 6px; overflow-x: auto; font-size: 0.75rem; color: #94a3b8; border-left: 3px solid #334155; }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.78rem; }
+  th { background: #1e293b; color: #94a3b8; padding: 6px 10px; text-align: left; }
+  td { padding: 6px 10px; border-top: 1px solid #1e293b; color: #cbd5e1; }
+  tr:hover td { background: #1e293b40; }
+</style>
+</head>
+<body>
+
+<h1>SAP Agent Authentication Flow</h1>
+<p class="subtitle">fi_check_agent_ext · Three auth layers handled by BTP platform</p>
+
+<div class="flow">
+
+  <!-- Layer 1 -->
+  <div class="box box-blue">
+    <h3>🏢 Joule / External Caller <span class="layer-badge l1">Layer 1 caller</span></h3>
+    <ul>
+      <li>SAP Joule backend service (not a browser)</li>
+      <li>Sends: <code>Authorization: Bearer &lt;SAP IAS JWT&gt;</code></li>
+      <li>IAS JWT contains: tenant, user identity, scopes, expiry</li>
+    </ul>
+  </div>
+
+  <div style="margin-left:20px; color:#3b82f6; font-size:1.2rem;">↓ POST /fi-check + IAS JWT</div>
+
+  <!-- Layer 2 -->
+  <div class="box box-green">
+    <h3>🛡️ A2A Framework (BTP) <span class="layer-badge l2">Layer 2 — platform validates</span></h3>
+    <ul>
+      <li>Validates SAP IAS JWT: signature, expiry, tenant binding, scope</li>
+      <li>Runs <strong>before our FastAPI code</strong> — we never see the raw token</li>
+      <li>If invalid → 401 Unauthorized returned immediately</li>
+      <li>If valid → passes verified identity to our app</li>
+    </ul>
+  </div>
+
+  <div style="margin-left:20px; color:#22c55e; font-size:1.2rem;">↓ Verified request reaches our FastAPI</div>
+
+  <!-- Our FastAPI -->
+  <div class="box box-amber">
+    <h3>🚀 Our FastAPI App <span class="layer-badge l3">Our code</span></h3>
+    <ul>
+      <li>Receives already-authenticated request</li>
+      <li>Pydantic validates request body (company_code, posting_date)</li>
+      <li>Calls LangGraph agent.invoke()</li>
+      <li>No JWT validation code written by us</li>
+    </ul>
+  </div>
+
+  <div class="split">
+    <div>
+      <div style="margin-left:20px; color:#f59e0b; font-size:1.2rem;">↓ Call S4 OData</div>
+      <div class="box box-amber">
+        <h3>📊 SAP S4 HANA <span class="layer-badge l3">Layer 3a — destination proxy</span></h3>
+        <ul>
+          <li>Header: <code>X-destination-name: FI_EXT_S4</code></li>
+          <li>BTP Destination Service injects OAuth2/BasicAuth transparently</li>
+          <li>We never store S4 credentials in code or environment</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <div style="margin-left:20px; color:#f59e0b; font-size:1.2rem;">↓ Call LLM</div>
+      <div class="box box-pink">
+        <h3>🤖 SAP AI Core <span class="layer-badge l4">Layer 3b — service binding</span></h3>
+        <ul>
+          <li>ChatLiteLLM reads env vars set by BTP at deploy time</li>
+          <li>Credentials come from service binding (VCAP_SERVICES)</li>
+          <li>No explicit API key in our code</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-left:20px; color:#38bdf8; font-size:1.2rem;">↓ FI analysis result returned</div>
+
+  <div class="box box-blue">
+    <h3>📤 Response to Joule</h3>
+    <ul>
+      <li>Pydantic serializes → JSON response</li>
+      <li>Joule renders the FI analysis to the user</li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- Comparison table -->
+<div class="panel">
+  <h3>Auth Comparison: Tutorial Pattern vs Our SAP Agent</h3>
+  <table>
+    <tr><th>Aspect</th><th>FastAPI OAuth2 Tutorial</th><th>Our SAP Agent</th></tr>
+    <tr><td>Token type</td><td>Self-issued JWT</td><td>SAP IAS JWT</td></tr>
+    <tr><td>Token validation</td><td>Our code (jose library)</td><td>A2A Framework (platform)</td></tr>
+    <tr><td>S4 auth</td><td>N/A</td><td>BTP Destination Service (transparent)</td></tr>
+    <tr><td>LLM auth</td><td>N/A</td><td>VCAP_SERVICES service binding</td></tr>
+    <tr><td>CORS needed?</td><td>Yes (browser callers)</td><td>No (server-to-server only)</td></tr>
+    <tr><td>Auth code we write</td><td>JWT decode + user lookup</td><td>Zero — platform handles all</td></tr>
+  </table>
+</div>
+
+<!-- Code snippet -->
+<div class="panel">
+  <h3>What our FastAPI code looks like (no auth code needed)</h3>
+  <pre>@app.post("/fi-check")
+async def run_fi_check(request: FICheckRequest):
+    # Request arrives here already authenticated by A2A
+    # No: token = Depends(oauth2_scheme)
+    # No: user = decode_jwt(token)
+    # No: if not user: raise HTTPException(401)
+
+    # S4 call: BTP Destination handles auth
+    # AI Core call: service binding handles auth
+
+    result = await agent.invoke(request.company_code, request.posting_date)
+    return FICheckResponse(status="ok", result=result)</pre>
+</div>
+
+<div class="panel">
+  <h3>Why no CORS middleware?</h3>
+  <p style="color:#94a3b8;">CORS is enforced by <strong>browsers</strong>. When a browser makes a cross-origin request, it first asks the server for permission (OPTIONS preflight). Our caller is <strong>Joule</strong> — a SAP backend service, not a browser. No browser = no CORS enforcement = no <code>CORSMiddleware</code> needed.</p>
+  <pre># NOT needed for our agent:
+app.add_middleware(CORSMiddleware, allow_origins=["..."])
+
+# Would be needed ONLY if a React app in a browser called us directly</pre>
+</div>
+
+</body>
+</html>
