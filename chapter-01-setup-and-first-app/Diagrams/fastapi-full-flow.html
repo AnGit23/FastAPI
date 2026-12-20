@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FastAPI Complete Request Flow</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 16px; }
+  h1 { text-align: center; color: #38bdf8; font-size: 1.3rem; margin-bottom: 2px; }
+  .subtitle { text-align: center; color: #64748b; font-size: 0.78rem; margin-bottom: 20px; }
+
+  /* ── PIPELINE ── */
+  .pipeline {
+    display: flex; align-items: stretch; gap: 0;
+    max-width: 1100px; margin: 0 auto 20px;
+    overflow-x: auto; padding-bottom: 4px;
+  }
+
+  .stage {
+    display: flex; flex-direction: column;
+    min-width: 110px; cursor: pointer;
+    transition: transform 0.15s;
+    position: relative;
+  }
+  .stage:hover { transform: translateY(-3px); }
+  .stage.active .stage-box { border-color: #38bdf8 !important; box-shadow: 0 0 0 2px #38bdf840; }
+
+  .stage-box {
+    flex: 1; border: 2px solid; border-radius: 10px;
+    padding: 10px 8px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .stage-icon { font-size: 1.6rem; }
+  .stage-name { font-size: 0.72rem; font-weight: bold; line-height: 1.3; }
+  .stage-pkg {
+    font-size: 0.6rem; color: #64748b; background: #0f172a;
+    padding: 1px 5px; border-radius: 3px; margin-top: 2px;
+  }
+
+  /* colours per layer */
+  .s-client  { background: #0d1f38; border-color: #2563eb !important; }
+  .s-client .stage-name { color: #93c5fd; }
+  .s-net     { background: #1a1040; border-color: #7c3aed !important; }
+  .s-net .stage-name { color: #c4b5fd; }
+  .s-uvicorn { background: #0d2a1a; border-color: #16a34a !important; }
+  .s-uvicorn .stage-name { color: #86efac; }
+  .s-mw      { background: #1f1a0a; border-color: #ca8a04 !important; }
+  .s-mw .stage-name { color: #fde68a; }
+  .s-router  { background: #1a0a1f; border-color: #9333ea !important; }
+  .s-router .stage-name { color: #d8b4fe; }
+  .s-pydval  { background: #1f0a14; border-color: #db2777 !important; }
+  .s-pydval .stage-name { color: #fbcfe8; }
+  .s-handler { background: #0a1f1a; border-color: #0d9488 !important; }
+  .s-handler .stage-name { color: #99f6e4; }
+  .s-pydser  { background: #1f0a14; border-color: #db2777 !important; }
+  .s-pydser .stage-name { color: #fbcfe8; }
+  .s-json    { background: #0d1f38; border-color: #2563eb !important; }
+  .s-json .stage-name { color: #93c5fd; }
+
+  /* connector arrows between stages */
+  .connector {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 0 2px; min-width: 32px;
+  }
+  .arrow-dn { font-size: 1.1rem; color: #334155; }
+  .arrow-dn.up { transform: rotate(180deg); }
+  .conn-label { font-size: 0.55rem; color: #475569; text-align: center; writing-mode: vertical-rl; white-space: nowrap; }
+
+  /* ── DETAIL PANEL ── */
+  .detail-panel {
+    max-width: 1100px; margin: 0 auto 16px;
+    background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+    padding: 16px 20px; min-height: 180px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+  }
+  .detail-panel.full { grid-template-columns: 1fr; }
+
+  .dp-left h3 { color: #38bdf8; margin: 0 0 6px; font-size: 0.95rem; }
+  .dp-left p { color: #94a3b8; font-size: 0.8rem; line-height: 1.6; margin: 4px 0; }
+  .dp-left ul { color: #94a3b8; font-size: 0.8rem; padding-left: 18px; margin: 4px 0; line-height: 1.6; }
+
+  .dp-right h4 { color: #64748b; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 6px; }
+  .dp-right pre {
+    background: #0f172a; padding: 10px 12px; border-radius: 6px;
+    font-size: 0.72rem; color: #94a3b8; overflow-x: auto;
+    border-left: 3px solid #334155; margin: 0 0 10px;
+    white-space: pre-wrap;
+  }
+  .dp-right pre .kw { color: #818cf8; }
+  .dp-right pre .fn { color: #34d399; }
+  .dp-right pre .st { color: #fbbf24; }
+  .dp-right pre .cm { color: #475569; }
+
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 0.68rem; font-weight: bold; margin: 2px 2px 2px 0;
+  }
+  .b-pkg  { background: #1e3a5f; color: #93c5fd; }
+  .b-file { background: #0f2d1f; color: #86efac; }
+  .b-url  { background: #2d1f0f; color: #fcd34d; }
+  .b-code { background: #2d0f1f; color: #f9a8d4; }
+
+  /* ── BOTTOM TABS ── */
+  .tabs { max-width: 1100px; margin: 0 auto 0; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab {
+    padding: 7px 14px; border-radius: 6px 6px 0 0; cursor: pointer;
+    background: #1e293b; color: #64748b; font-size: 0.75rem;
+    border: 1px solid #334155; border-bottom: none; transition: all 0.15s;
+  }
+  .tab.active { background: #0f172a; color: #38bdf8; }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .tab-body {
+    max-width: 1100px; margin: 0 auto; background: #0f172a;
+    border: 1px solid #334155; border-radius: 0 10px 10px 10px;
+    padding: 16px 20px; font-size: 0.8rem;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+  th { background: #1e293b; color: #94a3b8; padding: 7px 10px; text-align: left; }
+  td { padding: 7px 10px; border-top: 1px solid #1e293b; color: #cbd5e1; vertical-align: top; }
+  td code { background: #1e293b; padding: 1px 5px; border-radius: 3px; font-size: 0.72rem; }
+  tr:hover td { background: #1e293b40; }
+
+  /* status code colours */
+  .s2 { color: #22c55e; font-weight: bold; }
+  .s4 { color: #f59e0b; font-weight: bold; }
+  .s5 { color: #ef4444; font-weight: bold; }
+
+  .hint { text-align: center; color: #334155; font-size: 0.72rem; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<h1>FastAPI — Complete Request-to-Response Flow</h1>
+<p class="subtitle">Chapter 01 · Click each stage to see what code runs, which library, and which file</p>
+
+<!-- ── PIPELINE ── -->
+<p class="hint">↓ Click any stage ↓</p>
+<div class="pipeline" id="pipeline">
+
+  <div class="stage" id="st-client" onclick="select('client')">
+    <div class="stage-box s-client">
+      <div class="stage-icon">🌐</div>
+      <div class="stage-name">Client</div>
+      <div class="stage-pkg">Browser · Postman<br>Joule · curl</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">HTTP bytes<br>port 8000</div></div>
+
+  <div class="stage" id="st-net" onclick="select('net')">
+    <div class="stage-box s-net">
+      <div class="stage-icon">🔗</div>
+      <div class="stage-name">localhost<br>:8000</div>
+      <div class="stage-pkg">TCP/IP · DNS<br>127.0.0.1</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">raw bytes</div></div>
+
+  <div class="stage" id="st-uvicorn" onclick="select('uvicorn')">
+    <div class="stage-box s-uvicorn">
+      <div class="stage-icon">⚡</div>
+      <div class="stage-name">Uvicorn<br>ASGI server</div>
+      <div class="stage-pkg">pip install uvicorn</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">ASGI<br>scope+receive</div></div>
+
+  <div class="stage" id="st-mw" onclick="select('mw')">
+    <div class="stage-box s-mw">
+      <div class="stage-icon">🛡️</div>
+      <div class="stage-name">Middleware<br>(Starlette)</div>
+      <div class="stage-pkg">fastapi (auto)<br>CORSMiddleware</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">Request<br>object</div></div>
+
+  <div class="stage" id="st-router" onclick="select('router')">
+    <div class="stage-box s-router">
+      <div class="stage-icon">🗺️</div>
+      <div class="stage-name">Router<br>(FastAPI)</div>
+      <div class="stage-pkg">from fastapi<br>import FastAPI</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">matched<br>handler</div></div>
+
+  <div class="stage" id="st-pydval" onclick="select('pydval')">
+    <div class="stage-box s-pydval">
+      <div class="stage-icon">🔷</div>
+      <div class="stage-name">Pydantic<br>Validate IN</div>
+      <div class="stage-pkg">from pydantic<br>import BaseModel</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">Python<br>objects</div></div>
+
+  <div class="stage" id="st-handler" onclick="select('handler')">
+    <div class="stage-box s-handler">
+      <div class="stage-icon">🧩</div>
+      <div class="stage-name">Route<br>Handler</div>
+      <div class="stage-pkg">your code<br>main.py / routers/</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">Python<br>return</div></div>
+
+  <div class="stage" id="st-pydser" onclick="select('pydser')">
+    <div class="stage-box s-pydser">
+      <div class="stage-icon">🔶</div>
+      <div class="stage-name">Pydantic<br>Serialize OUT</div>
+      <div class="stage-pkg">model_dump()<br>→ dict → JSON</div>
+    </div>
+  </div>
+
+  <div class="connector"><div class="arrow-dn">→</div><div class="conn-label">JSON<br>bytes</div></div>
+
+  <div class="stage" id="st-json" onclick="select('json')">
+    <div class="stage-box s-json">
+      <div class="stage-icon">📦</div>
+      <div class="stage-name">JSON<br>Response</div>
+      <div class="stage-pkg">status code<br>+ headers</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── DETAIL PANEL ── -->
+<div class="detail-panel" id="detail">
+  <div class="dp-left" style="grid-column:1/-1; display:flex; align-items:center; justify-content:center;">
+    <div style="text-align:center; color:#334155;">
+      <div style="font-size:2rem;">☝️</div>
+      <div style="font-size:0.85rem; margin-top:6px;">Click any stage above to see details</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── BOTTOM TABS ── -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('imports')">All Imports by File</div>
+  <div class="tab" onclick="switchTab('statuscode')">Status Codes</div>
+  <div class="tab" onclick="switchTab('ports')">Ports & Localhost</div>
+  <div class="tab" onclick="switchTab('apicall')">API Call Examples</div>
+  <div class="tab" onclick="switchTab('flow-code')">Complete main.py</div>
+</div>
+
+<div class="tab-body">
+
+  <!-- IMPORTS TAB -->
+  <div class="tab-pane active" id="tab-imports">
+    <table>
+      <tr><th>File</th><th>Import</th><th>What it gives you</th><th>Stage in flow</th></tr>
+      <tr><td><code>main.py</code></td><td><code>from fastapi import FastAPI</code></td><td>The app object: <code>app = FastAPI()</code>. Registers routes, holds middleware, owns the ASGI entrypoint.</td><td>Router</td></tr>
+      <tr><td><code>main.py</code></td><td><code>from fastapi import HTTPException</code></td><td>Raise with <code>status_code</code> + <code>detail</code>. Converts to JSON error response automatically.</td><td>Handler → Response</td></tr>
+      <tr><td><code>main.py</code></td><td><code>from fastapi import Depends</code></td><td>Dependency injection. <code>Depends(get_db)</code> provides a DB session per request.</td><td>Handler</td></tr>
+      <tr><td><code>main.py</code></td><td><code>from fastapi import BackgroundTasks</code></td><td>Run a function after the response is sent.</td><td>Post-Handler</td></tr>
+      <tr><td><code>main.py</code></td><td><code>from fastapi.middleware.cors import CORSMiddleware</code></td><td>Allow browser cross-origin requests. Not needed for server-to-server (Joule).</td><td>Middleware</td></tr>
+      <tr><td><code>models.py</code></td><td><code>from pydantic import BaseModel</code></td><td>Define request/response schemas. FastAPI validates in + serializes out.</td><td>Pydantic IN + OUT</td></tr>
+      <tr><td><code>models.py</code></td><td><code>from pydantic import field_validator, model_validator</code></td><td>Custom field-level and cross-field business rules.</td><td>Pydantic IN</td></tr>
+      <tr><td><code>models.py</code></td><td><code>from typing import Optional</code></td><td>Mark fields as optional: <code>Optional[str] = None</code></td><td>Pydantic IN</td></tr>
+      <tr><td><code>database.py</code></td><td><code>from sqlalchemy import create_engine</code></td><td>Create the DB connection. Takes connection URL.</td><td>Handler (DB)</td></tr>
+      <tr><td><code>database.py</code></td><td><code>from sqlalchemy.orm import sessionmaker, DeclarativeBase</code></td><td><code>sessionmaker</code> → factory for sessions. <code>DeclarativeBase</code> → base class for ORM table models.</td><td>Handler (DB)</td></tr>
+      <tr><td><code>database_models.py</code></td><td><code>from sqlalchemy import Column, Integer, String, Float</code></td><td>Column type definitions for DB table fields.</td><td>Handler (DB)</td></tr>
+      <tr><td><code>database_models.py</code></td><td><code>from database import Base</code></td><td>Inherit from <code>Base</code> to register as a managed DB table.</td><td>Handler (DB)</td></tr>
+      <tr><td><code>main.py</code></td><td><code>from sqlalchemy.orm import Session</code></td><td>Type hint for the injected DB session.</td><td>Handler (DB)</td></tr>
+      <tr><td><code>routers/products.py</code></td><td><code>from fastapi import APIRouter</code></td><td>Create a module-level sub-router. Mount with <code>app.include_router(router)</code>.</td><td>Router</td></tr>
+    </table>
+  </div>
+
+  <!-- STATUS CODES TAB -->
+  <div class="tab-pane" id="tab-statuscode">
+    <table>
+      <tr><th>Code</th><th>Name</th><th>When FastAPI sends it</th><th>How to control it</th></tr>
+      <tr><td class="s2">200</td><td>OK</td><td>Default for GET, PUT, DELETE when route returns a value</td><td>Default — no action needed</td></tr>
+      <tr><td class="s2">201</td><td>Created</td><td>POST succeeded, new resource created</td><td><code>@app.post("/products", status_code=201)</code></td></tr>
+      <tr><td class="s2">204</td><td>No Content</td><td>Success but nothing to return</td><td><code>@app.delete("/products/{id}", status_code=204)</code> and return <code>None</code></td></tr>
+      <tr><td class="s4">400</td><td>Bad Request</td><td>Generic client error</td><td><code>raise HTTPException(status_code=400, detail="...")</code></td></tr>
+      <tr><td class="s4">401</td><td>Unauthorized</td><td>Missing or invalid token</td><td><code>raise HTTPException(status_code=401)</code> in auth dependency</td></tr>
+      <tr><td class="s4">403</td><td>Forbidden</td><td>Valid token but no permission</td><td><code>raise HTTPException(status_code=403, detail="Forbidden")</code></td></tr>
+      <tr><td class="s4">404</td><td>Not Found</td><td>Resource at that URL doesn't exist</td><td><code>raise HTTPException(status_code=404, detail="Not found")</code></td></tr>
+      <tr><td class="s4">405</td><td>Method Not Allowed</td><td>Wrong HTTP method for existing path</td><td>Automatic — FastAPI sends this if path exists but method doesn't match</td></tr>
+      <tr><td class="s4">422</td><td>Unprocessable Entity</td><td>Pydantic validation failed on request data</td><td>Automatic — no code needed; Pydantic raises it</td></tr>
+      <tr><td class="s5">500</td><td>Internal Server Error</td><td>Unhandled Python exception in route handler</td><td>Fix the bug. Use <code>@app.exception_handler(Exception)</code> for custom handling</td></tr>
+    </table>
+  </div>
+
+  <!-- PORTS TAB -->
+  <div class="tab-pane" id="tab-ports">
+    <table>
+      <tr><th>Concept</th><th>What it means</th><th>In this project</th></tr>
+      <tr><td><strong>localhost</strong></td><td>Special hostname that always means "this machine itself." Equivalent to IP <code>127.0.0.1</code>. Requests never leave your computer.</td><td>Development only. <code>uvicorn</code> binds to <code>127.0.0.1:8000</code> by default.</td></tr>
+      <tr><td><strong>0.0.0.0</strong></td><td>"Listen on all network interfaces." Accepts connections from other machines on the LAN or internet.</td><td>Production deploy: <code>uvicorn main:app --host 0.0.0.0 --port 8000</code>. BTP/Cloud Foundry sets this automatically.</td></tr>
+      <tr><td><strong>Port 8000</strong></td><td>Uvicorn's default port. The OS assigns it exclusively to your process — no two programs can own the same port.</td><td>Change with <code>uvicorn main:app --port 8080</code> if 8000 is taken.</td></tr>
+      <tr><td><strong>Port 3000</strong></td><td>React development server default (<code>npm start</code>).</td><td>Frontend runs on 3000, backend on 8000 — different ports, can run simultaneously.</td></tr>
+      <tr><td><strong>Port 443</strong></td><td>HTTPS standard. Browsers assume this for <code>https://</code> URLs.</td><td>BTP production. Nginx/load balancer terminates TLS on 443, forwards to Uvicorn on 8000.</td></tr>
+      <tr><td><strong>Port 80</strong></td><td>HTTP standard. Browsers assume this for <code>http://</code> URLs.</td><td>Not used in this project. Never use HTTP in production.</td></tr>
+      <tr><td><strong>--reload</strong></td><td>Uvicorn flag: watch Python files, restart server on save. Dev only.</td><td><code>uvicorn main:app --reload</code> — restarts automatically when you save <code>main.py</code>.</td></tr>
+      <tr><td><strong>--reload in production?</strong></td><td>Never. CPU overhead + unsafe restarts during live traffic.</td><td>BTP: Gunicorn + UvicornWorker. No <code>--reload</code>.</td></tr>
+    </table>
+  </div>
+
+  <!-- API CALLS TAB -->
+  <div class="tab-pane" id="tab-apicall">
+    <table>
+      <tr><th>Client</th><th>How to make an API call</th><th>Notes</th></tr>
+      <tr>
+        <td><strong>Browser address bar</strong></td>
+        <td><code>http://localhost:8000/products</code></td>
+        <td>GET only. No request body possible.</td>
+      </tr>
+      <tr>
+        <td><strong>Swagger UI</strong></td>
+        <td><code>http://localhost:8000/docs</code> → "Try it out" → "Execute"</td>
+        <td>All methods, body editor, shows curl equivalent. Best for learning.</td>
+      </tr>
+      <tr>
+        <td><strong>curl (GET)</strong></td>
+        <td><code>curl http://localhost:8000/products</code></td>
+        <td>Default method is GET. Add <code>-v</code> to see headers.</td>
+      </tr>
+      <tr>
+        <td><strong>curl (POST)</strong></td>
+        <td><code>curl -X POST localhost:8000/products \<br>  -H "Content-Type: application/json" \<br>  -d '{"id":1,"name":"Laptop","price":999}'</code></td>
+        <td>Must set Content-Type header for POST with JSON body.</td>
+      </tr>
+      <tr>
+        <td><strong>httpie</strong></td>
+        <td><code>http POST localhost:8000/products id=1 name=Laptop price:=999</code></td>
+        <td><code>:=</code> for non-string types. Auto-sets Content-Type.</td>
+      </tr>
+      <tr>
+        <td><strong>Python httpx</strong></td>
+        <td><pre style="margin:0;background:#0f172a;padding:4px 8px;border-radius:4px;font-size:0.68rem">import httpx
+r = httpx.get("http://localhost:8000/products")
+r = httpx.post("http://localhost:8000/products",
+    json={"id": 1, "name": "Laptop", "price": 999})</pre></td>
+        <td>What our SAP agent uses to call S4 OData: <code>httpx.AsyncClient</code> for async.</td>
+      </tr>
+      <tr>
+        <td><strong>React (frontend)</strong></td>
+        <td><pre style="margin:0;background:#0f172a;padding:4px 8px;border-radius:4px;font-size:0.68rem">const r = await fetch("http://localhost:8000/products");
+const data = await r.json();</pre></td>
+        <td>Needs CORS middleware if React is on a different port/domain.</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- COMPLETE MAIN.PY TAB -->
+  <div class="tab-pane" id="tab-flow-code">
+    <p style="color:#64748b;font-size:0.78rem;margin:0 0 10px;">
+      A minimal but complete FastAPI app that exercises every stage in the pipeline above.
+    </p>
+    <pre style="background:#0f172a;padding:14px;border-radius:8px;font-size:0.74rem;color:#94a3b8;overflow-x:auto;border:1px solid #1e293b"><span style="color:#475569"># ── FILE: main.py ────────────────────────────────────────────────</span>
+<span style="color:#818cf8">from</span> fastapi <span style="color:#818cf8">import</span> FastAPI, HTTPException, Depends, BackgroundTasks
+<span style="color:#818cf8">from</span> fastapi.middleware.cors <span style="color:#818cf8">import</span> CORSMiddleware
+<span style="color:#818cf8">from</span> sqlalchemy.orm <span style="color:#818cf8">import</span> Session
+<span style="color:#818cf8">from</span> database <span style="color:#818cf8">import</span> get_db, engine, Base
+<span style="color:#818cf8">from</span> database_models <span style="color:#818cf8">import</span> ProductDB
+<span style="color:#818cf8">from</span> models <span style="color:#818cf8">import</span> Product
+
+<span style="color:#475569"># ── STAGE: Router ── create the FastAPI app object</span>
+app = <span style="color:#34d399">FastAPI</span>()
+Base.metadata.create_all(bind=engine)  <span style="color:#475569"># create DB tables on startup</span>
+
+<span style="color:#475569"># ── STAGE: Middleware ── (only needed for browser-facing apps)</span>
+app.add_middleware(CORSMiddleware, allow_origins=[<span style="color:#fbbf24">"http://localhost:3000"</span>],
+                   allow_methods=[<span style="color:#fbbf24">"*"</span>], allow_headers=[<span style="color:#fbbf24">"*"</span>])
+
+<span style="color:#475569"># ── STAGE: Handler ── GET route, returns list</span>
+<span style="color:#818cf8">@app</span>.get(<span style="color:#fbbf24">"/products"</span>)                 <span style="color:#475569"># → status 200 by default</span>
+<span style="color:#818cf8">async def</span> <span style="color:#34d399">get_products</span>(db: Session = <span style="color:#34d399">Depends</span>(get_db)):
+    <span style="color:#818cf8">return</span> db.query(ProductDB).all()   <span style="color:#475569"># Pydantic serialises list → JSON</span>
+
+<span style="color:#475569"># ── STAGE: Handler ── POST route, creates resource</span>
+<span style="color:#818cf8">@app</span>.post(<span style="color:#fbbf24">"/products"</span>, status_code=<span style="color:#fbbf24">201</span>)   <span style="color:#475569"># → status 201 Created</span>
+<span style="color:#818cf8">async def</span> <span style="color:#34d399">create_product</span>(
+    product: Product,                 <span style="color:#475569"># ← Pydantic validates JSON body</span>
+    bg: BackgroundTasks,
+    db: Session = <span style="color:#34d399">Depends</span>(get_db)       <span style="color:#475569"># ← DB session injected per request</span>
+):
+    db_p = ProductDB(**product.model_dump())
+    db.add(db_p); db.commit(); db.refresh(db_p)
+    bg.add_task(write_audit, product.name)
+    <span style="color:#818cf8">return</span> db_p
+
+<span style="color:#475569"># ── STAGE: Handler ── GET by id, raises 404</span>
+<span style="color:#818cf8">@app</span>.get(<span style="color:#fbbf24">"/products/{id}"</span>)
+<span style="color:#818cf8">async def</span> <span style="color:#34d399">get_product</span>(id: <span style="color:#818cf8">int</span>, db: Session = <span style="color:#34d399">Depends</span>(get_db)):
+    p = db.get(ProductDB, id)
+    <span style="color:#818cf8">if not</span> p:
+        <span style="color:#818cf8">raise</span> <span style="color:#34d399">HTTPException</span>(status_code=<span style="color:#fbbf24">404</span>, detail=<span style="color:#fbbf24">"Not found"</span>)
+    <span style="color:#818cf8">return</span> p
+
+<span style="color:#818cf8">def</span> <span style="color:#34d399">write_audit</span>(name: <span style="color:#818cf8">str</span>):  <span style="color:#475569"># background task — runs after response sent</span>
+    <span style="color:#818cf8">print</span>(<span style="color:#fbbf24">f"created: {name}"</span>)
+
+
+<span style="color:#475569"># ── FILE: models.py ──────────────────────────────────────────────</span>
+<span style="color:#818cf8">from</span> pydantic <span style="color:#818cf8">import</span> BaseModel
+<span style="color:#818cf8">from</span> typing <span style="color:#818cf8">import</span> Optional
+
+<span style="color:#818cf8">class</span> <span style="color:#34d399">Product</span>(BaseModel):           <span style="color:#475569"># ← Pydantic validates THIS on POST</span>
+    name: <span style="color:#818cf8">str</span>
+    price: <span style="color:#818cf8">float</span>
+    description: Optional[<span style="color:#818cf8">str</span>] = <span style="color:#818cf8">None</span>
+
+
+<span style="color:#475569"># ── FILE: database.py ────────────────────────────────────────────</span>
+<span style="color:#818cf8">from</span> sqlalchemy <span style="color:#818cf8">import</span> create_engine
+<span style="color:#818cf8">from</span> sqlalchemy.orm <span style="color:#818cf8">import</span> sessionmaker, DeclarativeBase
+
+engine = <span style="color:#34d399">create_engine</span>(<span style="color:#fbbf24">"sqlite:///./fastapi-demo.db"</span>,
+                     connect_args={<span style="color:#fbbf24">"check_same_thread"</span>: <span style="color:#818cf8">False</span>})
+SessionLocal = <span style="color:#34d399">sessionmaker</span>(bind=engine)
+
+<span style="color:#818cf8">class</span> <span style="color:#34d399">Base</span>(DeclarativeBase): <span style="color:#818cf8">pass</span>
+
+<span style="color:#818cf8">def</span> <span style="color:#34d399">get_db</span>():
+    db = <span style="color:#34d399">SessionLocal</span>()
+    <span style="color:#818cf8">try</span>:
+        <span style="color:#818cf8">yield</span> db        <span style="color:#475569"># ← provide session to route handler</span>
+    <span style="color:#818cf8">finally</span>:
+        db.close()      <span style="color:#475569"># ← always close, even if route raises</span>
+
+
+<span style="color:#475569"># ── RUN with ── (from fastapi-demo/ with myEnv active)</span>
+<span style="color:#475569"># uvicorn main:app --reload</span>
+<span style="color:#475569">#          │    │       └── dev: watch files, restart on save</span>
+<span style="color:#475569">#          │    └── FastAPI() instance name inside main.py</span>
+<span style="color:#475569">#          └── Python file: main.py (no .py extension)</span></pre>
+  </div>
+
+</div>
+
+<script>
+const stageData = {
+  client: {
+    title: '🌐 Client',
+    color: '#2563eb',
+    left: `
+      <h3>🌐 Client</h3>
+      <p>Any program that initiates an HTTP request and reads the response.</p>
+      <ul>
+        <li><strong>Browser address bar</strong> — GET only, no body</li>
+        <li><strong>Swagger UI</strong> (<code>localhost:8000/docs</code>) — all methods, best for learning</li>
+        <li><strong>curl / httpie / Postman</strong> — testing from terminal or GUI</li>
+        <li><strong>React</strong> — JavaScript <code>fetch()</code> from a web app</li>
+        <li><strong>Joule</strong> — SAP backend service calling our agent</li>
+      </ul>
+      <p>The client sends: <strong>method + URL + headers + optional body</strong>. It reads: <strong>status code + headers + body</strong>.</p>`,
+    right: `<h4>API call examples</h4>
+<pre><span class="kw"># Browser</span>
+http://localhost:8000/products
+
+<span class="kw"># curl POST</span>
+curl -X POST localhost:8000/products \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Laptop","price":999}'
+
+<span class="kw"># Python httpx (async)</span>
+<span class="kw">import</span> httpx
+r = <span class="kw">await</span> client.post(
+    "http://localhost:8000/products",
+    json={"name": "Laptop", "price": 999}
+)</pre>`
+  },
+  net: {
+    title: '🔗 localhost:8000',
+    color: '#7c3aed',
+    left: `
+      <h3>🔗 localhost / Port</h3>
+      <p><strong>localhost</strong> = special hostname meaning "this machine itself." Resolves to <code>127.0.0.1</code>. Requests never leave your computer.</p>
+      <p>A <strong>port</strong> is a numbered door. The OS enforces that only one process can own a port at a time.</p>
+      <ul>
+        <li><code>localhost:8000</code> → Uvicorn (FastAPI)</li>
+        <li><code>localhost:3000</code> → React (npm start)</li>
+        <li><code>localhost:5432</code> → PostgreSQL</li>
+      </ul>
+      <p>Uvicorn <strong>binds</strong> to port 8000 when it starts. The OS sends all TCP traffic arriving at that port to Uvicorn's process.</p>`,
+    right: `<h4>localhost vs deployment</h4>
+<pre><span class="kw"># Development (your laptop only)</span>
+uvicorn main:app
+<span class="cm">→ http://127.0.0.1:8000  (localhost only)</span>
+
+<span class="kw"># LAN access (teammates on same wifi)</span>
+uvicorn main:app --host 0.0.0.0
+<span class="cm">→ http://192.168.1.42:8000</span>
+
+<span class="kw"># Production (BTP / Cloud Foundry)</span>
+gunicorn main:app \\
+  --worker-class uvicorn.workers.UvicornWorker \\
+  --bind 0.0.0.0:8000
+<span class="cm">→ https://your-app.cfapps.eu10.hana.ondemand.com</span></pre>`
+  },
+  uvicorn: {
+    title: '⚡ Uvicorn (ASGI server)',
+    color: '#16a34a',
+    left: `
+      <h3>⚡ Uvicorn</h3>
+      <p>Uvicorn is the <strong>ASGI server</strong> — the process that actually binds to port 8000 and handles all network I/O.</p>
+      <p>What Uvicorn does:</p>
+      <ul>
+        <li>Accepts TCP connections from clients</li>
+        <li>Reads raw HTTP bytes off the network</li>
+        <li>Parses them into structured Python objects (scope, receive, send)</li>
+        <li>Passes them to FastAPI via the ASGI interface</li>
+        <li>Writes the response bytes back to the client</li>
+      </ul>
+      <p><strong><code>--reload</code></strong>: Uvicorn watches your Python files. When you save <code>main.py</code>, it restarts automatically. Dev only — adds overhead.</p>`,
+    right: `<h4>install + run commands</h4>
+<pre><span class="kw"># install (separately from fastapi!)</span>
+pip install uvicorn
+<span class="cm"># or</span>
+uv pip install "uvicorn[standard]"  <span class="cm"># includes watchfiles for --reload</span>
+
+<span class="kw"># run (from fastapi-demo/, myEnv active)</span>
+uvicorn main:app --reload
+<span class="cm">#        │    │    └── dev flag: restart on file save</span>
+<span class="cm">#        │    └── object named 'app' in main.py</span>
+<span class="cm">#        └── Python file main.py (no .py)</span>
+
+<span class="kw"># what appears in terminal:</span>
+<span class="st">INFO:     Uvicorn running on http://127.0.0.1:8000
+INFO:     Started reloader process [PID 12345]
+INFO:     Application startup complete.</span></pre>`
+  },
+  mw: {
+    title: '🛡️ Middleware (Starlette)',
+    color: '#ca8a04',
+    left: `
+      <h3>🛡️ Middleware</h3>
+      <p>Middleware wraps every request and every response. It runs <strong>before</strong> your route handler and <strong>after</strong> it returns.</p>
+      <p>Built-in middleware examples:</p>
+      <ul>
+        <li><strong>CORSMiddleware</strong> — adds <code>Access-Control-Allow-Origin</code> headers for browser clients</li>
+        <li><strong>GZipMiddleware</strong> — compresses large responses</li>
+        <li><strong>TrustedHostMiddleware</strong> — rejects requests from unknown hosts</li>
+      </ul>
+      <p><strong>Our SAP agent:</strong> No CORS needed (Joule is not a browser). We use BTP platform-level security instead.</p>`,
+    right: `<h4>middleware code</h4>
+<pre><span class="kw">from</span> fastapi <span class="kw">import</span> FastAPI
+<span class="kw">from</span> fastapi.middleware.cors <span class="kw">import</span> CORSMiddleware
+<span class="kw">import</span> time
+<span class="kw">from</span> fastapi <span class="kw">import</span> Request
+
+app = FastAPI()
+
+<span class="cm"># Built-in middleware</span>
+app.add_middleware(CORSMiddleware,
+    allow_origins=[<span class="st">"http://localhost:3000"</span>],
+    allow_methods=[<span class="st">"*"</span>])
+
+<span class="cm"># Custom middleware</span>
+<span class="kw">@app</span>.middleware(<span class="st">"http"</span>)
+<span class="kw">async def</span> <span class="fn">log_timing</span>(request: Request, call_next):
+    start = time.time()
+    response = <span class="kw">await</span> call_next(request)
+    ms = (time.time() - start) * 1000
+    print(<span class="st">f"{request.method} {request.url.path} {ms:.0f}ms"</span>)
+    <span class="kw">return</span> response</pre>`
+  },
+  router: {
+    title: '🗺️ Router (FastAPI)',
+    color: '#9333ea',
+    left: `
+      <h3>🗺️ FastAPI Router</h3>
+      <p>The router matches the incoming request's <strong>path + HTTP method</strong> against all registered routes and calls the matching handler.</p>
+      <p>If no match: <strong>404 Not Found</strong>.<br>If path matches but method doesn't: <strong>405 Method Not Allowed</strong>.</p>
+      <p>For larger apps, <code>APIRouter</code> splits routes into separate files (like Flask Blueprints). Each router can have a <code>prefix</code> and <code>tags</code> for Swagger grouping.</p>`,
+    right: `<h4>router registration</h4>
+<pre><span class="kw">from</span> fastapi <span class="kw">import</span> FastAPI, APIRouter
+
+app = FastAPI()   <span class="cm"># ← creates the router internally</span>
+
+<span class="cm"># Inline route registration</span>
+<span class="kw">@app</span>.get(<span class="st">"/products"</span>)   <span class="cm"># ← registers GET /products</span>
+<span class="kw">def</span> <span class="fn">get_products</span>(): ...
+
+<span class="cm"># Modular: separate file per domain</span>
+<span class="cm"># routers/products.py</span>
+router = APIRouter(prefix=<span class="st">"/products"</span>, tags=[<span class="st">"products"</span>])
+
+<span class="kw">@router</span>.get(<span class="st">"/"</span>)       <span class="cm"># → GET /products</span>
+<span class="kw">def</span> <span class="fn">list_products</span>(): ...
+
+<span class="cm"># main.py</span>
+<span class="kw">from</span> routers <span class="kw">import</span> products
+app.include_router(products.router)</pre>`
+  },
+  pydval: {
+    title: '🔷 Pydantic — Validate IN',
+    color: '#db2777',
+    left: `
+      <h3>🔷 Pydantic — Request Validation</h3>
+      <p>Before your route handler runs, FastAPI + Pydantic validate all incoming data:</p>
+      <ul>
+        <li><strong>Path params</strong> — <code>/products/{id}</code>: <code>id: int</code> rejects <code>/products/abc</code> with 422</li>
+        <li><strong>Query params</strong> — <code>?min_price=100</code>: validates type, provides default if missing</li>
+        <li><strong>Request body</strong> — parses JSON bytes → dict → Pydantic model; rejects wrong types with 422</li>
+      </ul>
+      <p>If validation fails → <strong>HTTP 422 Unprocessable Entity</strong> with a JSON body listing every failing field and why. Your function never runs.</p>`,
+    right: `<h4>models.py</h4>
+<pre><span class="kw">from</span> pydantic <span class="kw">import</span> BaseModel, field_validator
+<span class="kw">from</span> typing <span class="kw">import</span> Optional
+
+<span class="kw">class</span> <span class="fn">Product</span>(BaseModel):
+    name: str                     <span class="cm"># required</span>
+    price: float                  <span class="cm"># required, auto-converts "9" → 9.0</span>
+    description: Optional[str] = None  <span class="cm"># optional</span>
+
+    <span class="kw">@field_validator</span>(<span class="st">"price"</span>)
+    <span class="kw">@classmethod</span>
+    <span class="kw">def</span> <span class="fn">price_positive</span>(cls, v):
+        <span class="kw">if</span> v <= 0:
+            <span class="kw">raise</span> ValueError(<span class="st">"price must be > 0"</span>)
+        <span class="kw">return</span> v
+
+<span class="cm"># Validation failure response (auto, 422):</span>
+<span class="cm"># {"detail": [{"loc": ["body","price"],</span>
+<span class="cm">#              "msg": "price must be > 0"}]}</span></pre>`
+  },
+  handler: {
+    title: '🧩 Route Handler (your code)',
+    color: '#0d9488',
+    left: `
+      <h3>🧩 Route Handler</h3>
+      <p>This is <strong>your code</strong>. By the time it runs, all data is validated Python objects — no raw bytes, no manual parsing.</p>
+      <p>What you do here:</p>
+      <ul>
+        <li>Query the database (via injected <code>db</code> session)</li>
+        <li>Call external APIs (httpx, SAP S4 OData)</li>
+        <li>Run business logic (LangGraph agent, calculations)</li>
+        <li>Raise <code>HTTPException</code> for expected errors</li>
+        <li>Return a dict, Pydantic model, or list — FastAPI serializes it</li>
+      </ul>
+      <p><strong>async def</strong> = non-blocking. Use when calling DB, network, or file I/O.</p>`,
+    right: `<h4>route handler patterns</h4>
+<pre><span class="kw">from</span> fastapi <span class="kw">import</span> HTTPException, Depends
+<span class="kw">from</span> sqlalchemy.orm <span class="kw">import</span> Session
+<span class="kw">from</span> database <span class="kw">import</span> get_db
+<span class="kw">from</span> models <span class="kw">import</span> Product
+
+<span class="kw">@app</span>.post(<span class="st">"/products"</span>, status_code=201)
+<span class="kw">async def</span> <span class="fn">create</span>(
+    product: Product,                <span class="cm"># ← Pydantic validated</span>
+    db: Session = Depends(get_db)    <span class="cm"># ← DB session injected</span>
+):
+    db_p = ProductDB(**product.model_dump())
+    db.add(db_p)
+    db.commit()
+    db.refresh(db_p)   <span class="cm"># load auto-generated id</span>
+    <span class="kw">return</span> db_p         <span class="cm"># Pydantic serialises → JSON</span>
+
+<span class="cm"># Raise for expected errors:</span>
+<span class="kw">raise</span> HTTPException(status_code=404, detail=<span class="st">"Not found"</span>)</pre>`
+  },
+  pydser: {
+    title: '🔶 Pydantic — Serialize OUT',
+    color: '#db2777',
+    left: `
+      <h3>🔶 Pydantic — Response Serialization</h3>
+      <p>When your handler returns a value, FastAPI + Pydantic convert it to a JSON response automatically.</p>
+      <p>Supported return types:</p>
+      <ul>
+        <li><strong>Pydantic model</strong> → <code>.model_dump()</code> → dict → JSON</li>
+        <li><strong>SQLAlchemy ORM object</strong> → Pydantic reads attributes via <code>from_attributes=True</code></li>
+        <li><strong>Python dict</strong> → directly serialized to JSON</li>
+        <li><strong>Python list</strong> → JSON array</li>
+      </ul>
+      <p>No <code>json.dumps()</code> needed. FastAPI adds <code>Content-Type: application/json</code> header automatically.</p>`,
+    right: `<h4>serialization in action</h4>
+<pre><span class="cm"># Return dict → JSON</span>
+<span class="kw">return</span> {<span class="st">"id"</span>: 1, <span class="st">"name"</span>: <span class="st">"Laptop"</span>}
+<span class="cm"># → {"id": 1, "name": "Laptop"}</span>
+
+<span class="cm"># Return Pydantic model → JSON</span>
+<span class="kw">return</span> Product(name=<span class="st">"Laptop"</span>, price=999.0)
+<span class="cm"># → {"name": "Laptop", "price": 999.0}</span>
+
+<span class="cm"># Return ORM object (needs Config)</span>
+<span class="kw">class</span> <span class="fn">ProductOut</span>(BaseModel):
+    name: str
+    price: float
+    model_config = ConfigDict(from_attributes=True)
+
+<span class="kw">return</span> ProductOut.model_validate(db_product)
+<span class="cm"># Reads from SQLAlchemy .name .price attributes</span>
+
+<span class="cm"># Explicit .model_dump()</span>
+product.model_dump()
+<span class="cm"># → {"name": "Laptop", "price": 999.0}</span></pre>`
+  },
+  json: {
+    title: '📦 JSON Response',
+    color: '#2563eb',
+    left: `
+      <h3>📦 JSON Response sent to client</h3>
+      <p>The final HTTP response that Uvicorn writes to the TCP socket. Contains:</p>
+      <ul>
+        <li><strong>Status line</strong>: <code>HTTP/1.1 200 OK</code></li>
+        <li><strong>Headers</strong>: <code>Content-Type: application/json</code>, <code>Content-Length</code>, etc.</li>
+        <li><strong>Body</strong>: JSON bytes, e.g. <code>{"id":1,"name":"Laptop","price":999.0}</code></li>
+      </ul>
+      <p>Status code is set by: default (200), <code>status_code=201</code> on the decorator, or <code>HTTPException(status_code=404)</code> from handler code.</p>`,
+    right: `<h4>raw HTTP response bytes</h4>
+<pre><span class="cm"># Success (GET /products/1)</span>
+HTTP/1.1 200 OK
+content-type: application/json
+content-length: 42
+
+<span class="st">{"id": 1, "name": "Laptop", "price": 999.0}</span>
+
+<span class="cm"># Created (POST /products)</span>
+HTTP/1.1 201 Created
+content-type: application/json
+
+<span class="st">{"id": 2, "name": "Phone", "price": 599.0}</span>
+
+<span class="cm"># Not found (GET /products/99)</span>
+HTTP/1.1 404 Not Found
+content-type: application/json
+
+<span class="st">{"detail": "Not found"}</span>
+
+<span class="cm"># Pydantic failure (POST with wrong type)</span>
+HTTP/1.1 422 Unprocessable Entity
+<span class="st">{"detail": [{"loc":["body","price"],
+             "msg":"value is not a valid float"}]}</span></pre>`
+  }
+};
+
+let current = null;
+
+function select(id) {
+  if (current) {
+    document.getElementById('st-' + current).classList.remove('active');
+  }
+  current = id;
+  document.getElementById('st-' + id).classList.add('active');
+
+  const d = stageData[id];
+  document.getElementById('detail').innerHTML = `
+    <div class="dp-left">${d.left}</div>
+    <div class="dp-right">${d.right}</div>
+  `;
+  document.getElementById('detail').classList.remove('full');
+}
+
+function switchTab(id) {
+  const tabIds = ['imports', 'statuscode', 'ports', 'apicall', 'flow-code'];
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', tabIds[i] === id);
+  });
+  document.querySelectorAll('.tab-pane').forEach(p => {
+    p.classList.toggle('active', p.id === 'tab-' + id);
+  });
+}
+
+// Auto-select first stage
+select('client');
+</script>
+
+</body>
+</html>
